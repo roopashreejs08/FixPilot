@@ -1,8 +1,8 @@
 # FixPilot
 
-**FixPilot is an AI-powered CI/CD failure investigation and recovery workspace.** It receives failed GitHub Actions runs, diagnoses the likely root cause with evidence, proposes a minimal repair, verifies it in Docker, and helps a human publish the approved fix as a pull request.
+**FixPilot is an AI-powered CI/CD failure investigation and recovery workspace.** It takes a failed GitHub Actions run, collects the real logs and source files at the failing commit, and uses the **Google Gemini API** to produce an evidence-backed root-cause report. It then proposes a minimal repair in an isolated Git worktree, proves it in Docker against the original failure, and — only after explicit human approval — pushes the repair branch and opens a pull request. FixPilot never merges; merging stays a human decision.
 
-FixPilot **never auto-merges**. A repair must be verified and explicitly approved before FixPilot pushes a repair branch or opens a PR.
+Live AI analysis requires a `GEMINI_API_KEY` in `backend/.env`; the backend starts without it, and diagnosis/repair are the only features that need it. Setup also requires a GitHub App installed on the target repository with `workflow_run` webhook access.
 
 ---
 
