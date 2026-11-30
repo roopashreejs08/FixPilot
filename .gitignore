@@ -1,0 +1,79 @@
+
+# ==============================
+# Environment variables and secrets
+# ==============================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/secrets/
+
+# ==============================
+# Python
+# ==============================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+wheels/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==============================
+# Python virtual environments
+# ==============================
+.venv/
+venv/
+env/
+ENV/
+backend/.venv/
+backend/venv/
+
+# ==============================
+# Node.js and React / Vite
+# ==============================
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+.npm/
+*.tsbuildinfo
+
+# ==============================
+# Logs and temporary files
+# ==============================
+*.log
+logs/
+tmp/
+temp/
+
+# ==============================
+# Editor and operating system
+# ==============================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==============================
+# Test and local configuration
+# ==============================
+.pytest_cache/
+.coverage.*
+*.local
+
+# Local FixPilot connection metadata
+backend/data/
+
+# Local repair clone and managed worktrees (never commit)
+repos/
