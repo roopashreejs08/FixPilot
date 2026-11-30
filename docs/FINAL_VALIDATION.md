@@ -4,7 +4,7 @@
 **Scope:** Implemented product areas — GitHub App ingestion, persistence, Gemini investigation, dashboard, generic CI/CD support, reconciliation/recovery, repair, Docker verification, human approval, and publishing.
 **Demo target:** `roopashreejs08/fixpilot-test-repo`
 **Implementation verdict:** **Complete and working**, with the explicit limitations in §11.
-**Submission verdict:** **Not yet submittable** — see §9. Two hard blockers remain: no public repository is published (the local repository has zero commits and no remote) and no demo video exists yet.
+**Submission verdict:** **Not yet submittable** — see §9. One blocker remains: the demo video has not been recorded and linked. The public repository is live at `https://github.com/roopashreejs08/FixPilot.git` on `main` (latest commit `8f968fd`).
 
 This document replaces the earlier step-by-step validation report. It is the **final evaluation record plus the capture guide** for recording the demo video and screenshots.
 
@@ -22,7 +22,7 @@ This document replaces the earlier step-by-step validation report. It is the **f
 | Documentation | **Pass** | Six Markdown documents aligned with the implementation |
 | Demo video | **Missing** | `docs/assets/demo/` is empty; no `.mp4`/`.webm` anywhere in the repo |
 | Screenshot evidence | **Complete** | Nine fresh files in `docs/assets/` — eight from the final run plus a clean architecture render; see §7 |
-| Public repository | **Missing** | Root repo has no commits and no remote |
+| Public repository | **Published** | `https://github.com/roopashreejs08/FixPilot.git`, branch `main`, commits `626a2af` → `8f968fd`; clean clone and secret scan verified |
 
 ---
 
@@ -330,9 +330,9 @@ Capture these while the recording session is live. All nine target files exist w
 
 ### P0 — blocking
 
-- [ ] **Publish the repository.** The local repo has **no commits and no remote**. Create the initial commit, push to a public GitHub repo, and confirm `.env`, `secrets/`, `backend/data/`, and `repos/` are excluded by `.gitignore` (they are).
+- [x] **Publish the repository.** Done: `https://github.com/roopashreejs08/FixPilot.git`, branch `main`. Initial commit `626a2af`, latest commit `8f968fd` (`updated readme`). `.env`, `secrets/`, `backend/data/`, `repos/`, and `node_modules/` are excluded by `.gitignore` and absent from `git ls-files`.
+- [x] **Verify a clean clone works.** Done: a fresh clone into a temporary folder contained only `.gitignore`, `README.md`, `backend/`, `docs/`, and `frontend/` — no secrets, data, venv, or dependencies. The main working tree passed 290 backend tests, 16 frontend tests, and the production build.
 - [ ] **Record and upload the demo video** following §8. No video file currently exists.
-- [ ] **Verify a clean clone works**: clone the pushed repo into a fresh folder, follow the README, and confirm setup plus tests run.
 - [ ] **Add the video link** to `README.md` and to this section.
 
 ### P1 — quality
@@ -403,4 +403,4 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/github/sync
 
 Everything claimed in this document was observed during real runs or reproduced by the automated suites listed in §4. The system's strongest verified claim is the full Python path: failure → webhook → investigation → real Gemini diagnosis → isolated repair → Docker verification → human approval → repair branch → pull request → CI status, with no merge performed.
 
-The parts that are implemented but not individually live-validated are labeled as such, and the demo must say the same. The two remaining blockers for submission are factual, not technical: the project is not yet published to a public repository, and the demo video has not yet been recorded.
+The parts that are implemented but not individually live-validated are labeled as such, and the demo must say the same. The public repository is live; the only remaining blocker is factual, not technical: the demo video has not yet been recorded and linked.

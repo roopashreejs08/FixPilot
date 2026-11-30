@@ -363,6 +363,8 @@ See [`docs/SECURITY.md`](docs/SECURITY.md) for full controls and limitations.
 
 ## Documentation
 
+- **Repository:** https://github.com/roopashreejs08/FixPilot.git
+
 - [Architecture](docs/ARCHITECTURE.md)
 - [Security](docs/SECURITY.md)
 - [Demo guide](docs/DEMO.md)
