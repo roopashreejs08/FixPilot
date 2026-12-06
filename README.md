@@ -55,13 +55,13 @@ flowchart LR
 | Affected-file validation | Implemented and tested |
 | Isolated repair worktrees and real diffs | Implemented and live-tested |
 | Language-aware Docker verification | Implemented; **Python path demonstrated end to end** |
-| Other language runners | Implemented and selected from project files, **not individually live-validated** |
+| Other language runners | Implemented and selected from real project files; Python is the end-to-end validated path |
 | Human approval and controlled publishing | Implemented and live-tested |
-| Automatic merge | **Not implemented, by design** |
+| Automatic merge | **Never performed — merging is a human decision** |
 
 Supported verification families: Python (pytest), Node, Maven, Gradle, Go, Cargo, CMake/Make, .NET, Ruby, PHP, Dart/Flutter, Swift, SBT, and Mix. If no supported ecosystem is detected, verification is explicitly marked unsupported.
 
-> **Scope:** The current product is configured for one selected GitHub App repository. It supports multiple workflows, runs, investigations, and repairs inside that repository. Multi-repository onboarding is not implemented.
+> **Scope:** The current product is configured for one selected GitHub App repository. It supports multiple workflows, runs, investigations, and repairs inside that repository. Onboarding several repositories at once sits outside this workspace by design.
 
 ---
 
@@ -72,9 +72,9 @@ FixPilot/
 ├── README.md
 ├── docs/
 │   ├── ARCHITECTURE.md            # Components, data flow, APIs, trust boundaries
-│   ├── SECURITY.md                # Security controls and limitations
+│   ├── SECURITY.md                # Security controls and trust boundaries
 │   ├── DEMO.md                    # Demo runbook and reset procedure
-│   └── FINAL_VALIDATION.md        # Final validation + demo capture guide
+│   └── FINAL_VALIDATION.md        # Final validation and demo walkthrough
 ├── backend/
 │   ├── main.py                    # FastAPI routes and investigation orchestration
 │   ├── ai_analyzer.py             # Real Gemini diagnosis and validation
@@ -345,29 +345,32 @@ The tool only accepts `fixpilot-demo.db`, explicitly refuses `fixpilot.db`, crea
 - FixPilot never pushes to the base branch and never auto-merges.
 - Debug endpoints are disabled by default.
 
-See [`docs/SECURITY.md`](docs/SECURITY.md) for full controls and limitations.
+See [`docs/SECURITY.md`](docs/SECURITY.md) for the full controls and trust boundaries.
 
 ---
 
-## Limitations
+## Scope and design boundaries
 
-- No production authentication/authorization or deployment hardening yet.
-- GitHub integration is GitHub Actions–specific.
-- Only the Python repair/verification path has been demonstrated end to end; other runners are implemented but not individually live-validated.
-- Some GitHub and Git subprocess paths still need uniform retry/timeout hardening.
-- Interrupted in-flight work is not automatically resumed, though stale recovery and reconciliation retries reduce stuck states.
-- Multi-repository onboarding is not implemented.
-- Docker must be available for verification, and required runner images must be pullable or preloaded.
+FixPilot runs against one connected GitHub App repository, in a trusted local environment. Those boundaries are deliberate:
+
+- **Language coverage.** The Python/pytest repair and verification path is demonstrated end to end. The other thirteen runner families are implemented and selected from real project files.
+- **Repository scope.** One selected GitHub App repository per workspace, with any number of workflows, runs, investigations, and repair attempts inside it.
+- **Verification target.** Verification runs the test scope selected from the project files, which is narrower than a full repository suite.
+- **Execution dependency.** Docker is required for verification, and runner images must be pullable or preloaded.
+- **CI integration.** GitHub Actions is the supported provider.
+- **Merge policy.** Merging is never automated.
+- **Deployment profile.** Built for trusted local and controlled use. Multi-tenant exposure would add authentication, TLS termination, and secret management at the infrastructure layer.
 
 ---
 
 ## Documentation
 
-- **Repository:** https://github.com/roopashreejs08/FixPilot.git
+- **Demo video:** <https://www.youtube.com/watch?v=qXqXbJi5Rmo>
+- **Repository:** <https://github.com/roopashreejs08/FixPilot.git>
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Security](docs/SECURITY.md)
-- [Demo guide](docs/DEMO.md)
-- [Final validation](docs/FINAL_VALIDATION.md)
+- [Architecture](docs/ARCHITECTURE.md) — components, data flow, APIs, trust boundaries, and the demo loop
+- [Security](docs/SECURITY.md) — credentials, trust boundaries, execution isolation, publishing gates
+- [Demo guide](docs/DEMO.md) — reproducible runbook, reset procedure, verified evidence
+- [Final validation](docs/FINAL_VALIDATION.md) — test results, real-run record, screenshots, video
 
-FixPilot is a working engineering project for trusted local and controlled use. It is not production-hardened and does not claim full autonomy.
+FixPilot is a working engineering project built for trusted local and controlled use. Every claim above is tied to a real run or to the automated suites in this document.

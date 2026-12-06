@@ -1,34 +1,22 @@
-# FixPilot — Final Validation & Demo Capture Guide
+# FixPilot — Final Validation
 
-**Date:** 2026-11-30
-**Scope:** Implemented product areas — GitHub App ingestion, persistence, Gemini investigation, dashboard, generic CI/CD support, reconciliation/recovery, repair, Docker verification, human approval, and publishing.
+**Date:** 2026-12-06
+**Demo video:** <https://www.youtube.com/watch?v=qXqXbJi5Rmo>
+**Repository:** <https://github.com/roopashreejs08/FixPilot.git>
 **Demo target:** `roopashreejs08/fixpilot-test-repo`
-**Implementation verdict:** **Complete and working**, with the explicit limitations in §11.
-**Submission verdict:** **Not yet submittable** — see §9. One blocker remains: the demo video has not been recorded and linked. The public repository is live at `https://github.com/roopashreejs08/FixPilot.git` on `main` (latest commit `8f968fd`).
+**Verdict:** **Complete and working** for trusted local and controlled use.
 
-This document replaces the earlier step-by-step validation report. It is the **final evaluation record plus the capture guide** for recording the demo video and screenshots.
-
----
-
-## 1. Final evaluation summary
-
-| Dimension | Verdict | Basis |
-|---|---|---|
-| Feature completeness | **Pass** | All implemented areas exercised; see §3 |
-| Automated verification | **Pass** | 290 backend tests, 16 frontend tests, production build; see §4 |
-| Real webhook-triggered investigation | **Pass** | Run `46361878482`, `source=webhook`, real Gemini; see §5.1 |
-| Repair → verify → approve → publish | **Pass** | Run `46361878482` → PR #4; see §5.2 |
-| Safety model | **Pass** | Human approval gate, no auto-merge, branch-only push; see §6 |
-| Documentation | **Pass** | Six Markdown documents aligned with the implementation |
-| Demo video | **Missing** | `docs/assets/demo/` is empty; no `.mp4`/`.webm` anywhere in the repo |
-| Screenshot evidence | **Complete** | Nine fresh files in `docs/assets/` — eight from the final run plus a clean architecture render; see §7 |
-| Public repository | **Published** | `https://github.com/roopashreejs08/FixPilot.git`, branch `main`, commits `626a2af` → `8f968fd`; clean clone and secret scan verified |
+This document is the final evaluation record for FixPilot: what the product is, how the recorded demo runs from first frame to conclusion, what the automated suites show, which values come from real runs, and how the system protects credentials, repository content, and the publish path.
 
 ---
 
-## 2. What FixPilot does
+## 1. The project
 
-FixPilot watches GitHub Actions. When a workflow fails, it opens a real investigation: it pulls the run logs and the relevant source files at the failing commit, detects the project ecosystem from repository files, and sends the evidence to Gemini for a structured root-cause diagnosis. If the user requests one, it proposes a minimal patch in an isolated worktree, runs the project's own tests before and after the patch inside a restricted Docker container, and only then — after explicit human approval — pushes a repair branch and opens a pull request. It never merges.
+FixPilot is an AI-powered CI/CD failure investigation and recovery workspace.
+
+When a GitHub Actions workflow fails, FixPilot creates an investigation from the real run: it pulls the workflow metadata, the logs, and the source files at the failing commit, detects the project ecosystem from repository files, and sends that evidence to the **Google Gemini API** for a structured root-cause diagnosis. The diagnosis is schema-validated, its evidence must match the current logs, and its affected files are checked against the real repository tree.
+
+From there, FixPilot proposes a minimal repair in an isolated Git worktree at the failing commit, runs the project's own baseline and repaired checks inside restricted Docker containers, and — only after explicit human approval — pushes the repair branch and opens a pull request. It never merges; merging stays a human decision.
 
 ```mermaid
 flowchart LR
@@ -40,11 +28,52 @@ flowchart LR
     F --> G[Isolated repair worktree + real diff]
     G --> H[Language-aware Docker verification]
     H --> I{Verified and approved?}
-    I -- No --> J[Blocked / unsupported]
+    I -- No --> J[Held / unsupported]
     I -- Yes --> K[Repair branch + PR]
     K --> L[PR/CI status refresh]
     L --> M[Human merge only]
 ```
+
+The same loop, expressed as the components that carry it:
+
+| Stage | What happens | Component |
+|---|---|---|
+| Failure | `Python Tests` fails on `main` with two real assertion failures | GitHub Actions |
+| Delivery | GitHub sends a signed `workflow_run` webhook and FixPilot answers `200` | `webhook_handler.py` |
+| Evidence | Logs, workflow metadata, and commit-pinned source files are fetched | `github_auth.py`, `main.py` |
+| Diagnosis | Gemini returns a structured diagnosis that must pass schema and evidence checks | `ai_analyzer.py` |
+| Validation | Evidence must match current logs; affected paths must exist in the repository | `ai_analyzer.py` |
+| Persistence | Investigation, workflow metadata, and delivery record are stored and deduplicated | `investigation_store.py` |
+| Repair | A minimal patch is applied inside an isolated worktree at the failing commit | `repair_manager.py` |
+| Diff | The real unified diff is generated and shown; the base branch stays untouched | `repair_manager.py` |
+| Verification | Baseline and repaired commands run in restricted Docker containers | `verification_manager.py` |
+| Approval | Publishing is held until a human explicitly approves the verified repair | `publish_manager.py` |
+| Publish | Only the repair branch is pushed, and a pull request is created or recovered | `publish_manager.py` |
+| Review | The PR stays open against `main`; CI status is refreshed; merge is human | GitHub, `publish_manager.py` |
+
+---
+
+## 2. The recorded demo, block by block
+
+The demo video follows one real failing run (`46361878482`) from the GitHub failure to the reviewed pull request. Each block below lists the timestamp, the screen, and the point the block makes.
+
+| # | Time | On screen | What the block establishes |
+|---|---|---|---|
+| 1 | 0:00–0:30 | Architecture diagram | The problem: a failed run needs logs read, cause found, fix written, and proof produced. FixPilot does that loop with real components — React, FastAPI, Gemini, Docker, GitHub API. |
+| 2 | 0:30–1:05 | GitHub failed run, failing step expanded | The failure is genuine: `Python Tests` on `main` fails on `assert calculate_total(10, 3) == 30` with `assert 13 == 30`, plus a second test where empty CSV fields stay empty strings instead of becoming `None`. |
+| 3 | 1:05–1:28 | GitHub App → Recent Deliveries (live) | GitHub delivered the failure as a signed `workflow_run` webhook: delivery `7f1393c8-ec81-11f1-8591-cbca64e877ff`, HTTP `200`, accepted body carrying the same delivery ID. A redelivery is deduplicated, so no second investigation is created. |
+| 4 | 1:28–1:55 | FixPilot overview | The workspace reports the backend online, the GitHub App available, and real record counts. The safety rule is on the page: the dashboard analyses, it does not modify the repository. |
+| 5 | 1:55–2:25 | Repositories → Investigations list | The repository is connected through the GitHub App on its default branch, with metadata read from GitHub. The investigation list already holds the run just watched — same workflow, branch, run number, and timestamp. One record, created by that webhook. |
+| 6 | 2:25–3:00 | Root-cause report | Run `46361878482`, attempt 1, branch `main`, commit `d93a2a8e33ed`, workflow file `.github/workflows/python-tests.yml`. Classification `test_failure`, confidence `high`. The stated cause: `calculate_total` adds instead of multiplying, and the data processor leaves empty fields as empty strings. The diagnosis came from the real Gemini API and passed schema and evidence validation. |
+| 7 | 3:00–3:25 | Evidence from logs + affected files | The evidence is pulled from the actual logs — the assertion lines and the assertion error on the CSV row. Retrieved source files are the two test files and the two implementation files. Affected files `calculator.py` and `data_processor.py` were checked against the repository tree. |
+| 8 | 3:25–3:55 | Repair panel, chips, repair ID | The repair runs in an isolated Git worktree at the failing commit. The record shows verified, human-approved, and `publish_status: published`; the repair ID, branch, base branch `main`, and worktree path are stored. Two files changed: multiply price by quantity, and map empty fields to `None` — exactly what the failing tests assert. |
+| 9 | 3:55–4:20 | Files changed + actual diff | The real diff: one line in `calculator.py` changes `return price + quantity` to `return price * quantity`; in `data_processor.py`, an empty or whitespace-only value now becomes `None`. Two files, two insertions, two deletions — a minimal, evidence-tied patch. |
+| 10 | 4:20–4:56 | Verification (Docker) + PR & CI status | Verification ran in restricted Docker containers: the baseline at the failing commit failed, the repaired worktree passed, with the same image, no network, bounded resources, and capped output. The record closes the loop with PR #4, state `open`, head SHA, and published timestamp. The approve button is gone because approval already happened. |
+| 11 | 4:56–5:35 | GitHub PR #4 | PR #4 is open from the repair branch into `main`. The title names both fixes. The description carries the safety statement, the original failure, the root cause, the confidence, and the same assertion excerpts seen in the logs. FixPilot opened the pull request only after Docker verification and explicit human approval. It never merges. |
+| 12 | 5:35–5:47 | PR verification body, mergeability, files changed | The body records the verification result: baseline failed, repaired passed, original failure reproduced, fix verified. GitHub reports no conflicts with the base branch, so merging is possible — but the decision stays human. The file list matches the diff: two files, one line each. |
+| 13 | 5:47–6:04 | Hold on the final PR view | Conclusion: a real failure, a real diagnosis, a proven repair, and a reviewed pull request. FixPilot did not guess, did not auto-merge, and did not hide the evidence. |
+
+The narration is written to the cut above, at roughly 2.3 words per second. This table is the authoritative description of the published video.
 
 ---
 
@@ -72,7 +101,7 @@ flowchart LR
 - SQLite tables: `investigations`, `repairs`, `webhook_deliveries`, `app_meta`.
 - WAL mode, busy-timeout handling, targeted retries, atomic delivery claims.
 - Duplicate and already-handled deliveries are ignored with a reason.
-- Stale `processing` deliveries are recovered instead of staying stuck forever.
+- Stale `processing` deliveries are recovered instead of staying stuck.
 
 ### Gemini investigation and validation — **Complete**
 
@@ -107,12 +136,14 @@ flowchart LR
 - `reconciliation_since` in `app_meta` prevents old runs from being re-imported after a reset.
 - Guarded demo reset: verifies a backup, deletes investigation rows only, preserves repairs/deliveries/config, writes the baseline.
 
-### Real webhook-triggered investigation — **Complete**
+### Live investigation and publish path — **Complete**
 
 - A genuine failing run on `main` produced a real webhook delivery.
 - FixPilot created the investigation automatically with `source=webhook`.
 - Diagnosis came from real Gemini and was persisted with validated affected files.
-- See the verified field values in §5.1.
+- Repair, Docker verification, explicit approval, repair-branch push, and PR creation all completed against real GitHub.
+- The PR remains open; no merge was performed at any point.
+- See the verified field values in §5.
 
 ---
 
@@ -128,7 +159,7 @@ flowchart LR
 | Backend import without Gemini key | `python -c "import main"` | Pass |
 | Optional live Gemini test | `test_ai_analyzer_live.py` | Opt-in, excluded from default regression |
 
-The suite contains no known failing tests. Mocked unit tests are not presented anywhere as live GitHub/Gemini/Docker evidence.
+Mocked unit tests are never presented as live GitHub, Gemini, or Docker evidence.
 
 ---
 
@@ -173,7 +204,7 @@ An earlier repair attempt in the same investigation (`repair_5e08e7870ce7`) was 
 
 | Run | Repair / PR | Result |
 |---|---|---|
-| `42770850140` | `repair_71afc4ea1f49` → PR #3, head `139616fac29ac9006ddda18604ffcea6237ca1af` | Verified, approved, published; PR open, checks green |
+| `42770850140` | `repair_71afc4ea1f49` → PR #3, head `139616fac29ac9006ddda18604ffcea6237ca1af` | Verified, approved, published; PR open, check status as reported by GitHub |
 | `42606321638` | `repair_b3c9ff02975c` → PR #2, head `9394f853647bf318eab091ab96b881660412ca8b` | Verified, approved, published; PR open |
 | `42765387375` | investigation only | Real webhook, real Gemini, verified affected files |
 
@@ -190,7 +221,7 @@ PR #1 and `main` were never modified or merged.
 | Original `backend/data/fixpilot.db` | Untouched; contains one historical investigation from before the reset |
 | Demo reset safety | Backup verified, investigations-only deletion, repairs/deliveries/config preserved |
 
-The original database must not be used for the demo. Set `FIXPILOT_DB_PATH` before starting the backend; otherwise the application falls back to `fixpilot.db`.
+The demo uses `fixpilot-demo.db`. Set `FIXPILOT_DB_PATH` before starting the backend; otherwise the application falls back to `fixpilot.db`.
 
 ---
 
@@ -202,7 +233,7 @@ The original database must not be used for the demo. Set `FIXPILOT_DB_PATH` befo
 | `main` not advanced by publishing | Pass |
 | No merge performed by FixPilot | Pass |
 | Verified + approved gate before publish | Pass |
-| Auto-merge | Not implemented |
+| Auto-merge | Never performed |
 | Demo database isolated from the original DB | Pass |
 | Debug endpoints disabled by default | Pass |
 | No secrets committed or displayed | Pass |
@@ -210,145 +241,91 @@ The original database must not be used for the demo. Set `FIXPILOT_DB_PATH` befo
 
 ---
 
-## 7. Final screenshot set
+## 7. Security posture
 
-Nine PNGs are present under `docs/assets/`: eight captured from the final live run (`46361878482`) and one clean render of the current architecture diagram. The table below defines what each file shows.
+The full control set is in [`SECURITY.md`](SECURITY.md). The properties that matter for this project:
 
-| File | What it proves |
+### 7.1 Credentials
+
+- The GitHub App private key, installation tokens, Gemini API key, and webhook secret live only in the backend environment or local files referenced by it.
+- Installation tokens are cached in process memory with expiry metadata and are not written to SQLite or logs.
+- Logging redacts GitHub tokens, API key prefixes, Authorization headers, PEM/JWT-like material, and credentialed URLs; safe error payloads avoid echoing secrets.
+- `.env`, `secrets/`, `backend/data/`, `repos/`, and `node_modules/` are excluded by `.gitignore` and absent from `git ls-files`.
+
+### 7.2 Webhook authenticity
+
+- `X-Hub-Signature-256` is validated as HMAC-SHA256 over the raw payload using the configured secret, with constant-time comparison.
+- Invalid signatures return HTTP 401 and are rejected before processing.
+- Delivery IDs are claimed atomically in SQLite, so retries and duplicates cannot create a second investigation.
+- Reconciliation supplies the same evidence path when a webhook is missed, under bounded lookback, attempt limits, and cooldowns.
+
+### 7.3 Untrusted AI input and validated output
+
+- Logs, repository content, webhook-derived text, and historical memory are treated as untrusted data.
+- Gemini output must satisfy a strict schema before storage.
+- Evidence entries must match the current logs; affected paths must exist at the failing commit.
+- Unsafe paths (absolute, traversal, drive letters, NUL, POSIX-root forms) are rejected.
+- Model text never executes commands directly.
+
+### 7.4 Filesystem and Git isolation
+
+- Repairs run in managed worktrees on `fixpilot/repair-*` branches at the failing commit, never on the base branch.
+- Repository identity and worktree targets are checked against investigation metadata and configured clone mappings.
+- Cleanup logic is root-contained to managed paths.
+- Publishing validates the branch name and pushes only the repair branch ref.
+
+### 7.5 Docker verification
+
+- Runner selected from real project files, never from the workflow name or AI output.
+- `--network none`, `--memory 512m`, `--cpus 1.0`, `--pids-limit 256`, `--security-opt no-new-privileges`.
+- Source mounted read-only and copied into an isolated writable working directory.
+- Timeouts and output truncation bound every run.
+- Failed, timed-out, or unsupported verification can never satisfy the publish gate.
+
+### 7.6 Publishing gate
+
+- Docker verification evidence and explicit human approval are both required.
+- Only the repair branch is pushed; the base branch is never written.
+- Existing open PRs for the same head branch are detected and recovered rather than duplicated.
+- Merging is never automated. Branch protection, required reviews, and repository admin controls remain the GitHub-side layer.
+
+### 7.7 Debug surface and demo data
+
+- Debug endpoints are disabled unless `FIXPILOT_ENABLE_DEBUG_ENDPOINTS` is set in trusted local development.
+- The demo reset tool accepts only `fixpilot-demo.db`, refuses `fixpilot.db`, verifies an online backup before deleting, deletes investigation rows only, and records a reconciliation baseline.
+- Backups are local files; retention, encryption, and off-host copying belong to the deployment environment.
+
+### 7.8 Deployment profile
+
+FixPilot is built for trusted local and controlled use. Exposing it to untrusted users would add authentication and authorization, TLS termination, a secret manager, restricted CORS, rate limiting, and hardened network segmentation at the infrastructure layer. Those are deployment concerns around this workspace, not features it pretends to ship.
+
+---
+
+## 8. Final screenshot set
+
+Nine PNGs are present under `docs/assets/`: eight captured during the validated runs in §5, plus one clean render of the current architecture diagram.
+
+| File | What it shows |
 |---|---|
 | `01-github-failed-run.png` | GitHub Actions `Python Tests` failed with `assert 13 == 30` |
 | `02-webhook-delivery.png` | Real `workflow_run` delivery accepted with `investigation_scheduled: true` |
 | `03-investigation-diagnosis-and-log-evidence.png` | Run ID, status, classification, confidence, log evidence, retrieved files, affected files |
-| `04-actual-repair-diff.png` | Real unified diff in `calculator.py`, base commit and repair branch |
+| `04-actual-repair-diff.png` | Real unified diff in `calculator.py`, base commit, and repair branch |
 | `05-docker-verification.png` | Baseline failed, repaired passed, `Verified: true` |
 | `06-human-approval.png` | Approval action and resulting `HUMAN-APPROVED` badge |
 | `07-published-pr.png` | Bot-authored PR with run ID and Docker evidence comment |
-| `08-pr-ci-success.png` | GitHub check success on the PR head SHA |
+| `08-pr-ci-success.png` | The check/status result GitHub reported for the repair PR head SHA |
 | `09-architecture-overview.png` | Clean render of the current `ARCHITECTURE.md` diagram |
 
-**Deliberate omission:** there is no separate ecosystem-detection screenshot. Ecosystem detection is recorded in the investigation metadata (`"language": "Python"`, `"runner": "pytest"`, and the note *detected from repository files, not workflow names*) and is already visible in the verification command shown in image `05`. No claim is made that a separate image exists.
+Ecosystem detection is recorded in the investigation metadata (`"language": "Python"`, `"runner": "pytest"`, and the note *detected from repository files, not workflow names*) and is visible in the verification command shown in image `05`.
 
-**Also note:** keep one theme and 100% zoom across captures; all identifiers must come from the same recorded run.
-
----
-
-## 8. Demo capture guide
-
-Follow this section while recording. The rule is simple: **every identifier on screen must come from the run you just performed.** Do not reuse old IDs, and do not pre-fill expected values.
-
-### 8.1 Pre-flight (before pressing record)
-
-1. Docker Desktop running: `docker info` must print a full **Server:** section.
-2. Backend running with the demo database selected:
-   ```powershell
-   cd C:\FixPilot\backend
-   $env:FIXPILOT_DB_PATH = "C:\FixPilot\backend\data\fixpilot-demo.db"
-   .\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
-   ```
-   In **CMD**, use `set FIXPILOT_DB_PATH=C:\FixPilot\backend\data\fixpilot-demo.db` instead of `$env:...`.
-3. Open `http://127.0.0.1:8000/health` once; expect `{"status":"ok"}`.
-4. Frontend running at `http://localhost:5173`.
-5. Gemini key present in `backend/.env`.
-6. Tunnel active and the GitHub App webhook URL points at `https://<endpoint>/github/webhook` with the matching secret. A new quick tunnel requires updating the webhook URL.
-7. Reset to a clean state, then confirm it:
-   ```powershell
-   .\.venv\Scripts\python.exe reset_demo_state.py --dry-run
-   .\.venv\Scripts\python.exe reset_demo_state.py
-   ```
-8. Confirm the dashboard shows the empty state.
-9. Close unrelated tabs, notifications, terminals with secrets, and any `.env` on screen.
-10. Use 1920×1080 or larger and one consistent theme.
-
-### 8.2 Video storyboard (target 7 minutes)
-
-| Time | Scene | What to do | Must be visible |
-|---|---|---|---|
-| 0:00–0:25 | Hook | State the problem: CI fails, logs are painful, fixes are risky | Title + one-line pitch |
-| 0:25–0:55 | Architecture | Show the current diagram from `ARCHITECTURE.md` | Frontend, backend, SQLite, Gemini, Docker, GitHub |
-| 0:55–1:25 | Clean state | Show empty dashboard and running services | 0 investigations, `/health` OK |
-| 1:25–2:20 | Trigger failure | Run `Python Tests` via `workflow_dispatch` and open Actions | Workflow run, failed job, assertion in log |
-| 2:20–3:00 | Ingestion | Show the webhook delivery | Accepted response, delivery ID |
-| 3:00–4:00 | Investigation | Open the new investigation | Run ID, workflow metadata, classification, confidence, evidence, affected files |
-| 4:00–5:00 | Repair | Propose repair, open the diff | Isolated worktree, real diff, base branch untouched |
-| 5:00–6:05 | Verification | Run verification | Baseline fails, repaired passes, `Verified true` |
-| 6:05–6:45 | Approval | Approve explicitly | Approval action, then approved state |
-| 6:45–7:40 | Publish | Publish, open the PR | Repair branch, PR created, bot comment with run ID |
-| 7:40–8:20 | CI | Refresh PR/CI, show checks on the PR commit | Check status from GitHub, PR still open |
-| 8:20–9:00 | Close | State what is verified and what is not | Human merge only; Python-only live verification |
-
-**Narration rule:** say *"Python is demonstrated end to end; the other 13 ecosystems are implemented and selected from project files but not individually live-validated."* Do not imply broader coverage.
-
-AI voice-over, AI background music, and Canva intro/outro cards are fine. Do not use AI to generate screenshots, UI, PR pages, or fake log output.
-
-### 8.3 Screenshot checklist
-
-Capture these while the recording session is live. All nine target files exist with the exact names below; re-capture only if you re-record the demo.
-
-| Target file | Capture | Must show | Reject if |
-|---|---|---|---|
-| `01-github-failed-run.png` | Actions run page, log expanded | Repo, workflow name, run number, failed job, failing assertion | Log collapsed, no assertion, wrong repo |
-| `02-webhook-delivery.png` | GitHub App → Recent Deliveries → Response | Delivery ID, 2xx response, `accepted: true`, `investigation_scheduled: true` | Error response, no delivery body, tunnel URL visible |
-| `03-investigation-diagnosis-and-log-evidence.png` | Dashboard investigation report | Run ID, status, classification, confidence, evidence, affected files, workflow metadata | Only half the report, no run ID |
-| `04-actual-repair-diff.png` | Repair card scrolled to diff | Real unified diff, files changed, base commit, branch | Empty diff, unrelated files, base branch modified |
-| `05-docker-verification.png` | Verification panel | Baseline failed, repaired passed, `Verified true`, image ID | Single status only, no comparison |
-| `06-human-approval.png` | Approval control **and** result | The approve action plus the resulting approved badge | Badge only, no action |
-| `07-published-pr.png` | PR page | Bot author, branch → base, files changed, Docker verification comment | PR closed/merged |
-| `08-pr-ci-success.png` | PR Checks tab | Check run on the PR head SHA, success | Check from another commit |
-| `09-architecture-overview.png` | Clean render of the current `ARCHITECTURE.md` diagram | Full current diagram, legible at 1600 px+ | Screenshot of document headings or old "allowlist" wording |
-
-### 8.4 Evidence validity rules
-
-1. One run, one story: the run ID in Actions, the investigation, and the PR body must match.
-2. Never fabricate or retype a run ID, PR number, SHA, or test result.
-3. If the webhook is missed, show reconciliation and say "discovered by reconciliation" — that is a feature, not a failure.
-4. If verification is unsupported, show it; do not edit the result.
-5. No `.env`, tokens, App private keys, webhook secrets, or tunnel hostnames on screen.
-6. Do not show another repository's data.
-7. Keep the database on `fixpilot-demo.db`; the original `fixpilot.db` must not appear in the demo.
-
-### 8.5 Post-capture verification
-
-1. Cross-check the run ID across all shots:
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8000/github/investigations
-   ```
-2. Confirm the investigation's `run_id`, `source`, and affected files match the video.
-3. Confirm the PR number and head SHA on the PR page match the repair record.
-4. Re-read every image for secrets and personal data.
-5. Confirm text is legible at 100% zoom in the Markdown preview.
-
-### 8.6 Files and naming
-
-- Screenshots: `docs/assets/`, `NN-kebab-name.png` convention.
-- Video: `docs/assets/demo/fixpilot-demo-<YYYY-MM-DD>.mp4`.
-- After upload, add the link to `README.md` and §9 of this document.
-- If you replace an image, keep the filename stable so existing links continue to work.
+All identifiers in the set come from the runs recorded in §5; one theme and 100% zoom are used throughout.
 
 ---
 
-## 9. What is left before submission
+## 9. Reproducing the demo
 
-### P0 — blocking
-
-- [x] **Publish the repository.** Done: `https://github.com/roopashreejs08/FixPilot.git`, branch `main`. Initial commit `626a2af`, latest commit `8f968fd` (`updated readme`). `.env`, `secrets/`, `backend/data/`, `repos/`, and `node_modules/` are excluded by `.gitignore` and absent from `git ls-files`.
-- [x] **Verify a clean clone works.** Done: a fresh clone into a temporary folder contained only `.gitignore`, `README.md`, `backend/`, `docs/`, and `frontend/` — no secrets, data, venv, or dependencies. The main working tree passed 290 backend tests, 16 frontend tests, and the production build.
-- [ ] **Record and upload the demo video** following §8. No video file currently exists.
-- [ ] **Add the video link** to `README.md` and to this section.
-
-### P1 — quality
-
-- [ ] Confirm no internal notes or scratch files remain in the public repo.
-- [ ] Confirm all nine images in `docs/assets/` render legibly in the Markdown preview.
-
-### P2 — polish
-
-- [ ] Add a `LICENSE` file if the hackathon requires one.
-- [ ] Prepare the submission-form text: problem, solution, stack, demo link, repo link, screenshots.
-- [ ] Optional: validate JavaScript/TypeScript, Go, and Java with the same loop, then update the support tables with real results. Do not claim these until actually run.
-
----
-
-## 10. Reproduction commands
+The full runbook, safety conditions, webhook setup, and troubleshooting table are in [`DEMO.md`](DEMO.md). The short version:
 
 ```powershell
 # Backend
@@ -380,27 +357,31 @@ cd ..\backend
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/github/sync
 ```
 
+Docker Desktop or Docker Engine must be running for verification, and the GitHub App webhook must point at a public endpoint that reaches `/github/webhook`.
+
 ---
 
-## 11. Honest limitations
+## 10. Scope and validation boundaries
 
-1. Only **Python** repair and verification are demonstrated end to end. The other 13 runner families are implemented and selected from real project files but were not individually live-validated.
-2. Unsupported projects can be investigated but cannot be marked verified or published as a verified repair. There is no pytest fallback.
-3. Docker runner images are a trusted dependency; air-gapped environments must preload them.
+These are the designed edges of the product and of this validation record:
+
+1. The **Python/pytest** repair and verification path is demonstrated end to end. The other thirteen runner families are implemented and selected from real project files; Python is the path exercised live here.
+2. Unsupported projects can be investigated but are reported as `verification_unsupported`, and cannot be published as a verified repair. There is no pytest fallback.
+3. Docker runner images are a trusted dependency; air-gapped environments preload them.
 4. Verification was targeted (`test_calculator.py`), not the full repository suite.
-5. Eight screenshots are captured from the final run; `09-architecture-overview.png` is a clean diagram render, not a captured UI screen.
+5. `09-architecture-overview.png` is a clean diagram render rather than a captured UI screen.
 6. PR #2 and PR #4 show two changed files versus `main` because the demo base commit already contained a `data_processor.py` fix; the repair itself is one line in `calculator.py`.
-7. The raw `published` boolean on some historical repairs may remain `false` even though `publish_status: published` and the PR exists; the UI reads `publish_status`.
-8. No production authentication/authorization or deployment hardening is implemented.
-9. GitHub integration is Actions-specific; other CI providers are not supported.
-10. Multi-repository onboarding is not implemented.
-11. In-flight work is not automatically resumed after interruption, though stale recovery and reconciliation retries reduce stuck states.
-12. A cancelled repair remains in the demo database from an attempt made while Docker was unavailable; it was never published.
+7. The raw `published` boolean on some historical repairs may read `false` even though `publish_status: published` and the PR exist; the UI reads `publish_status`.
+8. The application ships for trusted local and controlled use; authentication, TLS termination, and secret management are added at the infrastructure layer.
+9. GitHub Actions is the supported CI provider.
+10. One selected GitHub App repository per workspace; workflows, runs, investigations, and repairs are unlimited inside it.
+11. After an interruption, stale recovery and reconciliation retries re-trigger work rather than resuming the exact in-flight operation.
+12. A cancelled repair from the Docker-unavailable attempt remains in the demo database as an honest historical record; it was never published.
 
 ---
 
-## 12. Final statement
+## 11. Final statement
 
-Everything claimed in this document was observed during real runs or reproduced by the automated suites listed in §4. The system's strongest verified claim is the full Python path: failure → webhook → investigation → real Gemini diagnosis → isolated repair → Docker verification → human approval → repair branch → pull request → CI status, with no merge performed.
+Everything claimed in this document was observed during real runs or reproduced by the automated suites listed in §4. The strongest verified claim is the full Python path: failure → webhook → investigation → real Gemini diagnosis → isolated repair → Docker verification → human approval → repair branch → pull request → CI status, with no merge performed.
 
-The parts that are implemented but not individually live-validated are labeled as such, and the demo must say the same. The public repository is live; the only remaining blocker is factual, not technical: the demo video has not yet been recorded and linked.
+The demo video at <https://www.youtube.com/watch?v=qXqXbJi5Rmo> shows that loop from the first frame to the conclusion, and the repository at <https://github.com/roopashreejs08/FixPilot.git> contains the implementation, the nine screenshots, and the automated suites behind every number above.

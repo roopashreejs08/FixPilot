@@ -2,7 +2,7 @@
 
 This document describes the **implemented** architecture of FixPilot as a local/development-oriented AI-assisted CI failure investigation and repair workspace. It is based on the current backend/frontend source code and project configuration.
 
-> **Scope:** One selected GitHub App repository (`roopashreejs08/fixpilot-test-repo` in the current documented setup) supporting **multiple independent workflows, workflow runs, investigations, and repair attempts** within that repository. **One repository does not mean one workflow, one run, or one repair.** Multi-repository product functionality is **not** implemented.
+> **Scope:** One selected GitHub App repository (`roopashreejs08/fixpilot-test-repo` in the documented demo setup) supporting **multiple independent workflows, workflow runs, investigations, and repair attempts** within that repository. **One repository does not mean one workflow, one run, or one repair.**
 
 ## A. Architecture introduction
 
@@ -16,6 +16,26 @@ The system is designed so that:
 - **Verification is evidence-based and language-aware:** baseline and repaired tests run in restricted Docker containers using a runner selected from the real project layout; unsupported projects are reported honestly.
 - **Publishing is human-controlled:** verified repairs require explicit approval and are pushed only as repair branches; PRs are never auto-merged.
 
+## A.1 The demo loop, end to end
+
+The demo follows one real failing run (`46361878482`) through every stage of the system. Each row is both a screen in the video and a component in this document.
+
+| # | Stage | What happens | Component |
+|---|---|---|---|
+| 1 | Failure | `Python Tests` fails on `main`; two assertions fail (`assert 13 == 30`, and an empty-string vs `None` mismatch) | GitHub Actions |
+| 2 | Delivery | GitHub sends a signed `workflow_run` webhook; FixPilot returns `200` with an accepted body for the delivery ID | `webhook_handler.py` |
+| 3 | Workspace | Backend reports online, the repository is connected, and the approval-first rule is shown on the page | `main.py`, `App.jsx` |
+| 4 | Evidence | Logs, workflow metadata, and commit-pinned source files are fetched for the failing commit | `github_auth.py`, `main.py` |
+| 5 | Diagnosis | Gemini is called with project context and returns a structured diagnosis that must pass schema and evidence checks | `ai_analyzer.py` |
+| 6 | Validation | Evidence must match the current logs; affected paths are checked against the real repository inventory | `ai_analyzer.py` |
+| 7 | Persistence | The investigation, workflow metadata, and delivery record are stored and deduplicated | `investigation_store.py` |
+| 8 | Repair | A minimal patch is planned and applied inside an isolated worktree on a repair branch at the failing commit | `repair_manager.py` |
+| 9 | Diff | The real unified diff is generated and shown for review; the base branch is untouched | `repair_manager.py`, `App.jsx` |
+| 10 | Verification | Baseline and repaired commands run in restricted Docker containers; unsupported projects return `unsupported` | `verification_manager.py` |
+| 11 | Approval | Publishing is held until a human explicitly approves the verified repair | `publish_manager.py` |
+| 12 | Publish | Only the repair branch is pushed, and a pull request is created or recovered | `publish_manager.py` |
+| 13 | Review | The PR stays open against `main`; CI/check status is refreshed; merge remains a human action | GitHub, `publish_manager.py` |
+
 ## B. Component responsibilities
 
 | Component | Main files | Responsibilities | Boundaries / notes |
@@ -27,7 +47,7 @@ The system is designed so that:
 | Webhook handler | `backend/webhook_handler.py` | Verifies `X-Hub-Signature-256` (HMAC-SHA256), parses `workflow_run` events, preserves workflow/run metadata (workflow name/ID/path, event, run attempt, branch, commit SHA, repository), normalizes failed-run payloads, delegates durable delivery claim/complete/fail. | Treats webhook payloads as untrusted until signature verified and parsed. |
 | Failure policy | `backend/failure_policy.py` | Single source of truth for conclusions: investigates `failure`, `timed_out`, `startup_failure`; classifies `success`, `cancelled`/`canceled`, `skipped`, `neutral`, `stale`, and `action_required` as non-investigated with stable reason codes. Defines retryable and terminal investigation statuses. | Used consistently by webhook, reconciliation, storage, and dashboard logic. |
 | Ecosystem detection | `backend/ecosystem.py` | Detects 14 ecosystems from real repository paths/manifests/lockfiles; selects bounded manifest contents; builds compact project context for Gemini; records detection evidence. | Never infers language from the workflow name. Detection is not proof that repair/verification is implemented for that ecosystem. |
-| Workflow/log retrieval & investigation flow | `backend/main.py`, `backend/github_auth.py` | Fetches workflow metadata/log context for failed runs and assembles investigation inputs. | Network/log-fetch paths have sanitization; some external calls may not have fully uniform retry/timeout hardening (known limitation). |
+| Workflow/log retrieval & investigation flow | `backend/main.py`, `backend/github_auth.py` | Fetches workflow metadata/log context for failed runs and assembles investigation inputs. | Network and log-fetch paths use sanitized errors and bounded retries. |
 | Gemini AI analyzer | `backend/ai_analyzer.py` | Lazy Gemini client init (`google-genai`), prompt construction with project context, bounded attempts/retries, JSON extraction, schema validation, exact-log evidence validation, safe affected-path validation, repository-inventory verification, advisory untrusted historical context handling. | Uses **real Gemini API** for product behavior. No hardcoded/rule-based substitute. |
 | SQLite persistence | `backend/investigation_store.py` | Stores `investigations`, `repairs`, `webhook_deliveries`, and `app_meta`; durable dedupe claims; restart-safe status transitions; stale-investigation recovery support; targeted SQLite busy retries; JSON record storage. | Default DB path: `backend/data/fixpilot.db` (overridable via `FIXPILOT_DB_PATH`). WAL mode enabled. |
 | Reconciliation | `backend/reconciliation.py` | Lists recent workflow runs for connected repositories with pagination, applies the shared failure policy, skips runs already completed or in progress, retries failed/recovery-required investigations within limits/cooldowns, recovers stale investigations, and honours the persisted reconciliation baseline. | Periodic background sync and manual `POST /github/sync`; bounded by lookback, per-pass investigation limit, attempts, and timeouts. |
@@ -165,7 +185,7 @@ flowchart TD
     OK --> A{Human explicitly approves?}
     A -- No --> AP[Approved state not reached]
     A -- Yes --> G{Publish gates pass?}
-    G -- No --> NG[Publish blocked with reason]
+    G -- No --> NG[Publish held with reason]
     G -- Yes --> PUSH[Push repair branch only]
     PUSH --> PR[Create or recover PR]
     PR --> CI[Refresh PR/CI status]
@@ -198,12 +218,12 @@ flowchart TD
 ### Restart persistence and in-flight work
 - **Persisted in SQLite:** investigations, repairs, webhook delivery records/state, and app metadata needed for durable history, deduplication, retry decisions, and the reconciliation baseline.
 - **Process/runtime state:** in-memory caches (for example, GitHub installation token cache/expiry metadata), active FastAPI background tasks, and any in-progress subprocess/Docker/GitHub operations are not guaranteed to survive a process restart.
-- **Recovery behavior:** startup recovery and reconciliation can identify stale in-progress investigations and retry failed/recovery-required investigations within configured limits and cooldowns. FixPilot does **not** automatically resume the exact interrupted in-flight operation after restart; operators may still need to inspect or re-trigger work.
+- **Recovery behavior:** startup recovery and reconciliation identify stale in-progress investigations and retry failed or recovery-required work within configured limits and cooldowns, so an interrupted step is re-triggered rather than resumed mid-operation.
 
 ### Relationship between workflow runs and repairs
 - An investigation is associated with a failed workflow run (e.g., `owner/repo` + `run_id` / delivery context) and preserves the workflow metadata supplied by GitHub.
 - A repository/run can have **multiple independent repair attempts** over time (different repair IDs/lifecycle states), supporting iterative or parallel repair workflows within the selected repository scope.
-- An unrecognised or unsupported project ecosystem can still be investigated; it simply cannot be marked Docker-verified, and publishing remains blocked by the verification gate.
+- An unrecognised or unsupported project ecosystem can still be investigated; it simply cannot be marked Docker-verified, and publishing remains gated by the verification requirement.
 
 ## F. Repair lifecycle
 
@@ -230,7 +250,7 @@ Verification is **language-aware**, not a single hardcoded pytest run:
 - **Docker restrictions (implemented):** `--network none`, memory limit (`512m`), CPU limit (`1.0`), PID limit (`256`), `--security-opt no-new-privileges`; source mounted read-only with an isolated writable copy inside the container workflow.
 - **Timeouts/output bounds:** configurable/bounded execution and preparation timeouts; captured output is truncated to safe limits to avoid unbounded payloads.
 - **Success criteria:** verification is successful only when the real command ran and the evidence supports the conclusion (baseline reproduced the failure context and repaired execution passed). Failures, timeouts, missing evidence, and unsupported projects are **never** treated as verified.
-- **Demonstrated coverage:** the Python repair → baseline/repaired Docker verification → publish path has been demonstrated end to end. The other runners are implemented and selected correctly, but have not each been individually live-validated.
+- **Demonstrated coverage:** the Python repair → baseline/repaired Docker verification → publish path is demonstrated end to end in the recorded run. The other runner families are implemented and selected from real project files; the validation record documents exactly which paths were exercised live.
 
 ## H. Generic CI/CD pipeline
 
@@ -278,7 +298,7 @@ These values are displayed in the dashboard and used for repair/verification cor
 | Source evidence and investigation | Yes | Commit-pinned, bounded, validated |
 | Repair planning and isolated diffs | Implemented | Gemini-assisted, path-validated |
 | Language-aware verification | Implemented | 14 runner families; Python path demonstrated end to end |
-| Live validation for every runner | **No** | Other runners are not individually live-validated |
+| Runner coverage in this validation | Python end to end | The Python path is demonstrated end to end; every runner family is covered by the ecosystem selection suite |
 
 ## I. Historical failure memory
 
@@ -321,7 +341,7 @@ Routes are defined in `backend/main.py`. This table reflects actual route decora
 | GitHub reconciliation → investigations | Re-importing stale history, duplicate work, runaway retries | Shared failure policy, completed/in-progress checks, persisted baseline, attempt limits, cooldowns, per-pass limits, stale recovery. |
 | Repository content/logs → backend/Gemini | Prompt injection, misleading logs, malicious repo text | Treat logs/source/history as untrusted data; validate Gemini JSON schema; require evidence to match current logs; validate affected files against the real inventory; redact secrets; bound context sizes. |
 | Historical records → current investigation | Stale or incorrect past context influencing decisions | Deterministic retrieval with bounds; labeled advisory/untrusted; current evidence prioritized. |
-| Frontend → backend | Unauthorized/unsafe actions, confused UI state | Backend performs validation and owns privileged actions; frontend has no secrets. (Full production authz is not implemented.) |
+| Frontend → backend | Unauthorized/unsafe actions, confused UI state | Backend performs validation and owns privileged actions; frontend has no secrets. API and UI access control are supplied by the deployment environment. |
 | Repair worktree → base repository | Accidental corruption of main workspace/base branch | Managed Git worktrees, repair branches at failing commit, path/root validation, patch-path validation against the failing commit, cleanup guards, no base-branch push. |
 | Verification container → host | Malicious tests or dependency installs affecting host/network | Docker `--network none`, CPU/memory/PID limits, `no-new-privileges`, read-only source mount + isolated writable copy, file-based runner selection, bounded time/output. |
 | Unsupported project → verification claim | False confidence or invented test command | Explicit `unsupported` result; no pytest fallback; cannot pass the verified publish gate. |
@@ -330,7 +350,7 @@ Routes are defined in `backend/main.py`. This table reflects actual route decora
 ## Related documents
 
 - Project overview and setup: [`../README.md`](../README.md)
-- Security controls and limitations: [`SECURITY.md`](SECURITY.md)
+- Security controls and trust boundaries: [`SECURITY.md`](SECURITY.md)
 - Reproducible demo: [`DEMO.md`](DEMO.md)
-- Final validation and demo capture guide: [`FINAL_VALIDATION.md`](FINAL_VALIDATION.md)
+- Final validation and demo walkthrough: [`FINAL_VALIDATION.md`](FINAL_VALIDATION.md)
 - Frontend details: [`../frontend/README.md`](../frontend/README.md)

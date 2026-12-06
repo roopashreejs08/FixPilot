@@ -2,6 +2,8 @@
 
 This guide describes a **controlled, reproducible demonstration** of FixPilot using the current implementation. It is written for a real demo flow and includes the final verified state, while still requiring you to report only what the UI/API/GitHub/Docker actually show during your own run.
 
+> **Demo video:** <https://www.youtube.com/watch?v=qXqXbJi5Rmo>
+
 > **Important:** Use only the selected repository and a controlled trigger. Do **not** modify or merge PR #1, #2, #3, or #4, do **not** merge anything into `main`, and do **not** push source changes directly to `main`. Never expose credentials. Never fabricate AI outputs, PR numbers, CI results, or success claims.
 
 ## A. Demo objective
@@ -145,7 +147,7 @@ Create a **reversible, deliberate CI failure** in a separate branch of the selec
 14. **Repair branch publishing:** publish the approved, verified repair. FixPilot should push **only the repair branch** (never `main`).
 15. **Verify intended PR base before/after publish:** confirm the repair PR targets the intended base branch for the demo. Do not assume the base branch is safe from the branch name alone. Auto-merge is never performed.
 16. **Pull request creation:** confirm FixPilot creates or recovers a PR for the repair branch. PR #1, #2, #3, and #4 must remain untouched.
-17. **PR/CI status refresh:** use the PR status view/endpoint to fetch actual GitHub PR and CI/check status. Report pending/passing/failing only as GitHub reports.
+17. **PR/CI status refresh:** use the PR status view/endpoint to fetch actual GitHub PR and CI/check status. Report the check state exactly as GitHub returns it.
 18. **No merge:** leave the PR open and unmerged. Merging is a separate human decision in GitHub.
 
 ## G. Expected outputs (examples, not fabricated values)
@@ -159,7 +161,7 @@ You should expect to see *types* of outputs like these—actual IDs, text, and s
 - **Verification result:** runner selected from project files, command used, baseline result, repaired result, pass/fail/timeout/unsupported status, bounded logs/output, verified/not-verified conclusion.
 - **Approval state:** explicit human-approved status after the approve action.
 - **Publish result:** pushed repair branch reference and PR details (URL/number/state) if creation/recovery succeeds.
-- **CI status:** GitHub check/combined status as returned at refresh time (may be pending).
+- **CI status:** GitHub check/combined status as returned at refresh time, exactly as GitHub reports it.
 
 Do **not** pre-fill expected PR numbers, commit SHAs, diagnosis wording, or test pass/fail claims.
 
@@ -199,7 +201,7 @@ The nine screenshots in [`assets/`](assets/) are from this run (eight UI capture
 | Verification unsupported | No supported project ecosystem detected | Inspect the project files/manifests; this is an intentional terminal outcome, not a test failure. |
 | Repaired test fails | Patch incomplete/incorrect, different failure introduced, dependency preparation issue | Diff, repaired worktree state, Docker output, re-run diagnosis/repair if needed. |
 | PR creation problem | Permissions, branch push failure, duplicate/uncertain create state | Publish response, GitHub branch/PR list, backend logs. Existing open PR for same head may be recovered. |
-| CI status pending | GitHub checks still running or not configured | Refresh later; do not mark success/failure without actual GitHub status. |
+| CI checks still running | GitHub checks queued or not configured | Refresh later; do not mark success/failure without actual GitHub status. |
 
 ## I. Real versus mocked validation
 
@@ -230,5 +232,5 @@ The nine screenshots in [`assets/`](assets/) are from this run (eight UI capture
 
 - Setup and overview: [`../README.md`](../README.md)
 - Architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md)
-- Security and limitations: [`SECURITY.md`](SECURITY.md)
+- Security and trust boundaries: [`SECURITY.md`](SECURITY.md)
 - Final validation: [`FINAL_VALIDATION.md`](FINAL_VALIDATION.md)

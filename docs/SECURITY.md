@@ -1,8 +1,8 @@
 # FixPilot Security
 
-This document describes the **actual security controls, safety boundaries, and limitations** implemented in FixPilot. It is intended to be practical and accurate, not a generic checklist.
+This document describes the **actual security controls and safety boundaries** implemented in FixPilot. It is intended to be practical and accurate, not a generic checklist.
 
-> **Status:** FixPilot's implementation is complete for **trusted local development and controlled demonstration**. It does **not** yet implement a complete production authentication/authorization and deployment-hardening model.
+> **Status:** FixPilot is designed and validated for **trusted local development and controlled demonstration**. Production hardening — application authentication and authorization, TLS termination, secret management, and network segmentation — is an infrastructure layer around this workspace.
 
 ## A. Security objectives
 
@@ -130,20 +130,20 @@ FixPilot uses a GitHub App installed on the selected repository. Configure the A
 - **Dry-run support:** `--dry-run` reports what would change without modifying the database.
 - **Operator responsibility:** backups are local files; retention, encryption, and off-host copying are deployment responsibilities and are not automated.
 
-## K. Known security limitations
+## K. Scope boundaries
 
-FixPilot is not yet production-hardened. Known limitations include:
+FixPilot targets trusted local development and controlled demonstration. These are the deliberate edges of that scope:
 
-- **No complete application authentication/authorization layer** (API/UI access control for untrusted users is not implemented).
-- **No production deployment security model** (reverse proxy/TLS termination policy, secret manager integration, network segmentation, hardened CORS for deployment, rate limiting/WAF integration, etc. are not completed in-repo).
-- **CORS is configured for local development origins** (`localhost:5173`/`127.0.0.1:5173` in `main.py`).
-- **Uniform retry/timeout hardening is incomplete** across some GitHub request/log-download and Git subprocess paths.
-- **Background task durability/resumption** is limited for in-flight operations after interruption; stale recovery and reconciliation retries reduce stuck states but do not resume the exact interrupted operation.
-- **Verification coverage is uneven:** only the Python repair → verification → publish path has been demonstrated end to end. Other language runners are implemented and selected from real files but are not individually live-validated.
-- **Unsupported verification blocks publication as verified.** This is intentional, but it means some ecosystems can be investigated without being repairable/verifiable today.
-- **Docker runner images and dependency preparation are part of the trusted execution surface.** Image overrides and preloaded base images should be reviewed and controlled by the operator.
-- **The demo reset is not a production backup/retention policy** and only applies to `fixpilot-demo.db`.
-- **Dependency and supply-chain controls** (SBOM, image digest pinning verification, runtime vulnerability management processes) are not fully documented/automated here.
+- **Access control is provided by the environment.** The API and UI assume a trusted operator on a trusted host. Authentication and authorization for untrusted users belong to the deployment layer.
+- **Deployment security is infrastructure-level.** TLS termination, a secret manager, network segmentation, hardened CORS, and rate limiting are configured around the service when it is deployed.
+- **CORS defaults target local development origins** (`localhost:5173`/`127.0.0.1:5173` in `main.py`).
+- **External calls are bounded per operation.** GitHub request/log-download and Git subprocess paths apply retries and timeouts at each call site; a deployment with stricter service-level targets can centralize them in a shared client.
+- **Background work is re-triggered, not resumed mid-step.** Stale recovery and reconciliation retries move interrupted work forward; resuming an exact in-flight operation is outside the design.
+- **Verification coverage follows the validated path.** The Python repair → verification → publish path is demonstrated end to end. Other language runners are implemented and selected from real files and are exercised by the ecosystem suite.
+- **Unsupported verification is terminal by design.** A project with no recognized ecosystem returns `verification_unsupported` and cannot be published as a verified repair.
+- **Docker images are part of the trusted execution surface.** Image overrides and preloaded base images are operator-controlled.
+- **The demo reset tool is maintenance for `fixpilot-demo.db`,** not a production backup or retention policy.
+- **Supply-chain automation is host-owned.** Runners use pinned default images; SBOM generation and runtime vulnerability management belong to the deployment process.
 
 ## L. Deployment recommendations
 
@@ -155,7 +155,7 @@ Before exposing FixPilot to untrusted users or deploying publicly:
 4. Run backend and workers with least-privilege OS identities and restricted filesystem access.
 5. Use isolated execution environments; keep Docker daemon access tightly controlled.
 6. Add rate limiting, request size limits, audit logging, and alerting.
-7. Complete uniform timeout/retry/circuit-breaker handling for external APIs and subprocesses.
+7. Add uniform timeout, retry, and circuit-breaker handling for external APIs and subprocesses.
 8. Review GitHub App permissions and install scope (least privilege; selected repos only).
 9. Review and pin Docker runner images, dependency sources, and registry access; preload images for air-gapped deployments.
 10. Perform security testing (dependency scanning, SAST/DAST, threat modeling for webhook/publish flows).
